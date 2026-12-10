@@ -1,273 +1,237 @@
+// Menu page: category filters, search, food cards and the cart drawer.
 document.addEventListener('DOMContentLoaded', function () {
-
-    const currentCustomer = JSON.parse(localStorage.getItem('currentCustomer'));
-    if (currentCustomer && currentCustomer.firstName) {
-        const navName = document.getElementById('username');
-        navName.innerText = currentCustomer.firstName + ' ' + currentCustomer.lastName;
-    } else {
-        console.log('No customer is currently logged in.');
-    }
-
     const menuContainer = document.getElementById('menu-items');
-    const cartIcon = document.getElementById('cart-icon');
-    const cartWindow = document.getElementById('cart-window');
+    const filtersContainer = document.getElementById('category-filters');
+    const searchInput = document.getElementById('menu-search');
+    const resultsInfo = document.getElementById('results-info');
+    const emptyState = document.getElementById('menu-empty');
+    const toolbar = document.getElementById('menu-toolbar');
+
+    const cartFab = document.getElementById('cart-icon');
     const cartContent = document.getElementById('cart-content');
+    const cartFooter = document.getElementById('cart-footer');
     const cartCount = document.getElementById('cart-count');
+    const cartItemsLabel = document.getElementById('cart-items-label');
+    const fabTotal = document.getElementById('fab-total');
     const subTotalElement = document.getElementById('sub-total');
     const discountElement = document.getElementById('discount');
     const totalElement = document.getElementById('total');
 
-    document.getElementById('checkout-button').addEventListener('click', loadOrderPage);
+    const params = new URLSearchParams(window.location.search);
+    const knownCategory = menuCategories.some((c) => c.key === params.get('category'));
+    let activeCategory = knownCategory ? params.get('category') : 'all';
+    let searchTerm = '';
+    let cart = MOS.getCart();
 
-    let cart = JSON.parse(localStorage.getItem('cart')) || [];
+    // ---------- Filters ----------
 
-    displayMenu(menuItems);
-
-    function displayMenu(items) {
-        menuContainer.innerHTML = '';
-        items.forEach(item => {
-            const col = document.createElement('div');
-            col.classList.add('col-md-4', 'mb-4');
-
-            const card = document.createElement('div');
-            card.classList.add('card');
-
-            const img = document.createElement('img');
-            img.src = item.image;
-            img.classList.add('card-img-top');
-            img.alt = item.name;
-
-            const cardBody = document.createElement('div');
-            cardBody.classList.add('card-body');
-
-            const itemName = document.createElement('h5');
-            itemName.textContent = item.name;
-            itemName.classList.add('card-title');
-
-            const itemPrice = document.createElement('p');
-            itemPrice.textContent = `LKR ${item.price}`;
-            itemPrice.classList.add('card-text');
-
-            const addButton = document.createElement('button');
-            addButton.textContent = 'Add to Cart';
-            addButton.classList.add('btn', 'btn-primary');
-            addButton.addEventListener('click', function () {
-                addToCart(item);
-            });
-
-            cardBody.appendChild(itemName);
-            cardBody.appendChild(itemPrice);
-            cardBody.appendChild(addButton);
-
-            card.appendChild(img);
-            card.appendChild(cardBody);
-            col.appendChild(card);
-
-            menuContainer.appendChild(col);
-        });
+    function renderFilters() {
+        filtersContainer.innerHTML = menuCategories.map((cat) => {
+            const count = cat.key === 'all'
+                ? menuItems.length
+                : menuItems.filter((item) => item.category === cat.key).length;
+            const active = cat.key === activeCategory;
+            return `
+                <button type="button" class="chip filter-btn ${active ? 'active' : ''}" data-category="${cat.key}"
+                    role="tab" aria-selected="${active}">
+                    <span aria-hidden="true">${cat.emoji}</span> ${cat.label}
+                    <span class="chip-count">${count}</span>
+                </button>`;
+        }).join('');
+        syncChipOverflow();
     }
 
+    function syncChipOverflow() {
+        filtersContainer.classList.toggle('has-overflow', filtersContainer.scrollWidth > filtersContainer.clientWidth + 2);
+    }
+
+    window.addEventListener('resize', syncChipOverflow);
+
+    filtersContainer.addEventListener('click', (e) => {
+        const button = e.target.closest('.filter-btn');
+        if (!button) return;
+        activeCategory = button.dataset.category;
+        renderFilters();
+        displayMenu();
+    });
+
+    searchInput.addEventListener('input', () => {
+        searchTerm = searchInput.value.trim().toLowerCase();
+        displayMenu();
+    });
+
+    document.getElementById('clear-search').addEventListener('click', () => {
+        searchInput.value = '';
+        searchTerm = '';
+        activeCategory = 'all';
+        renderFilters();
+        displayMenu();
+    });
+
+    // Add a border to the toolbar once it sticks under the nav.
+    new IntersectionObserver(([entry]) => {
+        toolbar.classList.toggle('is-stuck', entry.intersectionRatio < 1);
+    }, { rootMargin: `-${document.querySelector('.site-nav').offsetHeight + 1}px 0px 0px 0px`, threshold: [1] }).observe(toolbar);
+
+    // ---------- Menu grid ----------
+
+    function visibleItems() {
+        return menuItems.filter((item) =>
+            (activeCategory === 'all' || item.category === activeCategory) &&
+            (!searchTerm || item.name.toLowerCase().includes(searchTerm)));
+    }
+
+    function cardAction(item) {
+        const inCart = cart.find((c) => c.code === item.code);
+        if (!inCart) {
+            return `<button type="button" class="add-btn" data-action="add" data-code="${item.code}"
+                        aria-label="Add ${MOS.escapeHtml(item.name)} to cart"><i class="bi bi-plus-lg"></i></button>`;
+        }
+        return `
+            <div class="qty qty-dark">
+                <button type="button" data-action="dec" data-code="${item.code}" aria-label="Remove one"><i class="bi bi-dash"></i></button>
+                <span>${inCart.quantity}</span>
+                <button type="button" data-action="inc" data-code="${item.code}" aria-label="Add one"><i class="bi bi-plus"></i></button>
+            </div>`;
+    }
+
+    function displayMenu() {
+        const items = visibleItems();
+        emptyState.classList.toggle('d-none', items.length > 0);
+        resultsInfo.textContent = items.length
+            ? `Showing ${items.length} ${items.length === 1 ? 'item' : 'items'}`
+            : '';
+
+        menuContainer.innerHTML = items.map((item) => `
+            <div class="col">
+                <article class="food-card">
+                    <div class="food-media">
+                        ${item.discount ? `<span class="discount-badge">-${item.discount}%</span>` : ''}
+                        <img src="${item.image}" alt="${MOS.escapeHtml(item.name)}" loading="lazy">
+                    </div>
+                    <div class="food-body">
+                        <div class="food-category">${item.category}</div>
+                        <h3 class="food-name">${MOS.escapeHtml(item.name)}</h3>
+                        <div class="food-footer">
+                            <div class="price">
+                                ${item.discount ? `<span class="price-old">LKR ${MOS.money(item.price)}</span>` : ''}
+                                <small>LKR</small>${MOS.money(MOS.finalPrice(item))}
+                            </div>
+                            <div data-action-slot="${item.code}">${cardAction(item)}</div>
+                        </div>
+                    </div>
+                </article>
+            </div>`).join('');
+    }
+
+    // Only re-render the +/- control of one card, so the grid doesn't flicker.
+    function refreshCardAction(code) {
+        const slot = menuContainer.querySelector(`[data-action-slot="${code}"]`);
+        const item = menuItems.find((i) => i.code === code);
+        if (slot && item) slot.innerHTML = cardAction(item);
+    }
+
+    // ---------- Cart ----------
+
     function addToCart(item) {
-        const existingItem = cart.find(cartItem => cartItem.code === item.code);
+        const existingItem = cart.find((cartItem) => cartItem.code === item.code);
         if (existingItem) {
             existingItem.quantity += 1;
         } else {
             cart.push({ ...item, quantity: 1 });
+            MOS.toast(`${item.name} added to cart`);
         }
-        updateCart();
+        updateCart(item.code);
     }
 
     function removeFromCart(itemCode) {
-        cart = cart.filter(cartItem => cartItem.code !== itemCode);
-        updateCart();
+        cart = cart.filter((cartItem) => cartItem.code !== itemCode);
+        updateCart(itemCode);
     }
 
     function decreaseQuantity(itemCode) {
-        const cartItem = cart.find(cartItem => cartItem.code === itemCode);
+        const cartItem = cart.find((c) => c.code === itemCode);
         if (cartItem && cartItem.quantity > 1) {
             cartItem.quantity -= 1;
+            updateCart(itemCode);
         } else {
             removeFromCart(itemCode);
         }
-        updateCart();
     }
 
     function increaseQuantity(itemCode) {
-        const cartItem = cart.find(cartItem => cartItem.code === itemCode);
-        cartItem.quantity += 1;
-        updateCart();
+        const cartItem = cart.find((c) => c.code === itemCode);
+        if (cartItem) cartItem.quantity += 1;
+        updateCart(itemCode);
     }
 
-    function updateCart() {
-        localStorage.setItem('cart', JSON.stringify(cart));
+    function updateCart(changedCode) {
+        MOS.saveCart(cart);
         renderCart();
-        updateCartIcon();
+        if (changedCode) {
+            refreshCardAction(changedCode);
+            cartFab.classList.remove('bump');
+            void cartFab.offsetWidth; // restart the animation
+            cartFab.classList.add('bump');
+        }
     }
 
     function renderCart() {
-        cartContent.innerHTML = '';
+        const totals = MOS.cartTotals(cart);
 
-        let subTotal = 0;
-        let discount = 0;
+        cartCount.textContent = totals.count;
+        cartItemsLabel.textContent = `${totals.count} ${totals.count === 1 ? 'item' : 'items'}`;
+        fabTotal.textContent = MOS.money(totals.total);
+        cartFab.classList.toggle('is-hidden', totals.count === 0);
+        cartFooter.classList.toggle('d-none', totals.count === 0);
 
-        cart.forEach(item => {
-            const itemTotal = item.price * item.quantity;
-            subTotal += itemTotal;
+        subTotalElement.textContent = MOS.money(totals.subTotal);
+        discountElement.textContent = MOS.money(totals.discount);
+        totalElement.textContent = MOS.money(totals.total);
 
-            const itemDiscount = item.discount ? (itemTotal * item.discount) / 100 : 0;
-            discount += itemDiscount;
-
-            const cartItem = document.createElement('div');
-            cartItem.classList.add('cart-item', 'd-flex', 'justify-content-between', 'align-items-center', 'mb-3');
-
-            const itemName = document.createElement('span');
-            itemName.textContent = `${item.name} (${item.quantity})`;
-
-            const itemActions = document.createElement('div');
-            itemActions.classList.add('item-actions', 'd-flex', 'align-items-center');
-
-            const decreaseButton = document.createElement('button');
-            decreaseButton.textContent = '-';
-            decreaseButton.classList.add('btn', 'btn-sm', 'btn-success', 'me-2');
-            decreaseButton.addEventListener('click', () => decreaseQuantity(item.code));
-
-            const increaseButton = document.createElement('button');
-            increaseButton.textContent = '+';
-            increaseButton.classList.add('btn', 'btn-sm', 'btn-primary', 'me-2');
-            increaseButton.addEventListener('click', () => increaseQuantity(item.code));
-
-            const removeButton = document.createElement('button');
-            removeButton.textContent = 'Remove';
-            removeButton.classList.add('btn', 'btn-sm', 'btn-danger');
-            removeButton.addEventListener('click', () => removeFromCart(item.code));
-
-            itemActions.appendChild(decreaseButton);
-            itemActions.appendChild(increaseButton);
-            itemActions.appendChild(removeButton);
-
-            cartItem.appendChild(itemName);
-            cartItem.appendChild(itemActions);
-
-            cartContent.appendChild(cartItem);
-        });
-
-        subTotalElement.textContent = subTotal.toFixed(2);
-        discountElement.textContent = discount.toFixed(2);
-        totalElement.textContent = (subTotal - discount).toFixed(2);
-    }
-
-
-    function updateCartIcon() {
-        const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-        cartCount.textContent = totalItems;
-        if (totalItems > 0) {
-            cartIcon.classList.remove('d-none');
-        } else {
-            cartIcon.classList.add('d-none');
+        if (cart.length === 0) {
+            cartContent.innerHTML = `
+                <div class="empty-state px-0">
+                    <div class="empty-icon"><i class="bi bi-bag"></i></div>
+                    <h3>Your cart is empty</h3>
+                    <p>Add something tasty from the menu.</p>
+                </div>`;
+            return;
         }
+
+        cartContent.innerHTML = cart.map((item) => `
+            <div class="line-item">
+                <div class="line-thumb"><img src="${item.image}" alt=""></div>
+                <div class="line-info">
+                    <div class="line-name">${MOS.escapeHtml(item.name)}</div>
+                    <div class="line-meta">LKR ${MOS.money(MOS.finalPrice(item) * item.quantity)}</div>
+                </div>
+                <div class="qty">
+                    <button type="button" data-action="dec" data-code="${item.code}" aria-label="Remove one"><i class="bi bi-dash"></i></button>
+                    <span>${item.quantity}</span>
+                    <button type="button" data-action="inc" data-code="${item.code}" aria-label="Add one"><i class="bi bi-plus"></i></button>
+                </div>
+            </div>`).join('');
     }
 
-    cartIcon.addEventListener('click', function () {
-        cartWindow.classList.toggle('d-none');
+    // One click handler for every +, - and add button on the page.
+    document.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-action]');
+        if (!button) return;
+        const code = button.dataset.code;
+        const item = menuItems.find((i) => i.code === code) || cart.find((i) => i.code === code);
+        if (!item) return;
+
+        if (button.dataset.action === 'add') addToCart(item);
+        if (button.dataset.action === 'inc') increaseQuantity(code);
+        if (button.dataset.action === 'dec') decreaseQuantity(code);
     });
 
-    document.getElementById('close-cart').addEventListener('click', function () {
-        cartWindow.classList.add('d-none');
-    });
-
-    function filterItems(category) {
-        let filteredItems = [];
-        if (category === 'all') {
-            filteredItems = menuItems;
-        } else {
-            filteredItems = menuItems.filter(item => item.category === category);
-        }
-        displayMenu(filteredItems);
-    }
-
-    document.querySelectorAll('.filter-btn').forEach(button => {
-        button.addEventListener('click', function () {
-            const category = this.getAttribute('data-category');
-            filterItems(category);
-        });
-    });
-
-    function loadOrderPage() {
+    document.getElementById('checkout-button').addEventListener('click', () => {
         window.location.href = 'orders.html';
-    }
+    });
 
-    updateCart();
-});
-
-
-var menuItems = [
-    { code: 'B1001', name: 'Classic Burger (Large)', category: 'burgers', price: 750, image: 'assets/images/items/classic_burger.png' },
-    { code: 'B1002', name: 'Classic Burger (Regular)', category: 'burgers', price: 1500, discount: 15, image: 'assets/images/items/classic_burger.png' },
-    { code: 'B1003', name: 'Turkey Burger', category: 'burgers', price: 1600, image: 'assets/images/items/turkey_burger.png' },
-    { code: 'B1004', name: 'Chicken Burger (Large)', category: 'burgers', price: 1400, image: 'assets/images/items/chicken_burger.png' },
-    { code: 'B1005', name: 'Chicken Burger (Regular)', category: 'burgers', price: 800, discount: 20, image: 'assets/images/items/chicken_burger.png' },
-    { code: 'B1006', name: 'Cheese Burger (Large)', category: 'burgers', price: 1000, image: 'assets/images/items/cheese_burger.png' },
-    { code: 'B1007', name: 'Cheese Burger (Regular)', category: 'burgers', price: 600, image: 'assets/images/items/cheese_burger.png' },
-    { code: 'B1008', name: 'Bacon Burger', category: 'burgers', price: 650, discount: 15, image: 'assets/images/items/bacon_burger.png' },
-    { code: 'B1009', name: 'Shawarma Burger', category: 'burgers', price: 800, image: 'assets/images/items/shawarma_burger.png' },
-    { code: 'B1010', name: 'Olive Burger', category: 'burgers', price: 1800, image: 'assets/images/items/olive_burger.png' },
-    { code: 'B1012', name: 'Double-Cheese Burger', category: 'burgers', price: 1250, discount: 20, image: 'assets/images/items/double_cheese_burger.png' },
-    { code: 'B1013', name: 'Crispy Chicken Burger (Regular)', category: 'burgers', price: 1200, image: 'assets/images/items/crispy_chicken_burger.png' },
-    { code: 'B1014', name: 'Crispy Chicken Burger (Large)', category: 'burgers', price: 1600, discount: 10, image: 'assets/images/items/crispy_chicken_burger.png' },
-    { code: 'B1015', name: 'Paneer Burger', category: 'burgers', price: 900, image: 'assets/images/items/paneer_burger.png' },
-
-    { code: 'B1016', name: 'Crispy Chicken Submarine (Large)', category: 'submarines', price: 2000, image: 'assets/images/items/crispy_chicken_submarine.png' },
-    { code: 'B1017', name: 'Crispy Chicken Submarine (Regular)', category: 'submarines', price: 1500, image: 'assets/images/items/crispy_chicken_submarine.png' },
-    { code: 'B1018', name: 'Chicken Submarine (Large)', category: 'submarines', price: 1800, discount: 3, image: 'assets/images/items/chicken_submarine.png' },
-    { code: 'B1019', name: 'Chicken Submarine (Regular)', category: 'submarines', price: 1400, image: 'assets/images/items/chicken_submarine.png' },
-    { code: 'B1020', name: 'Grinder Submarine', category: 'submarines', price: 2300, image: 'assets/images/items/grinder_submarine.png' },
-    { code: 'B1021', name: 'Cheese Submarine', category: 'submarines', price: 2200, image: 'assets/images/items/cheese_submarine.png' },
-    { code: 'B1022', name: 'Double Cheese n Chicken Submarine', category: 'submarines', price: 1900, discount: 16, image: 'assets/images/items/double_cheese_n_chicken_submarine.png' },
-    { code: 'B1023', name: 'Special Horgie Submarine', category: 'submarines', price: 2800, image: 'assets/images/items/special_horgie_submarine.png' },
-    { code: 'B1024', name: 'MOS Special Submarine', category: 'submarines', price: 3000, image: 'assets/images/items/mos_special_submarine.png' },
-
-    { code: 'B1025', name: 'Steak Fries (Large)', category: 'fries', price: 1200, image: 'assets/images/items/steak_fries.png' },
-    { code: 'B1026', name: 'Steak Fries (Medium)', category: 'fries', price: 600, image: 'assets/images/items/steak_fries.png' },
-    { code: 'B1027', name: 'French Fries (Large)', category: 'fries', price: 800, image: 'assets/images/items/french_fries.png' },
-    { code: 'B1028', name: 'French Fries (Medium)', category: 'fries', price: 650, image: 'assets/images/items/french_fries.png' },
-    { code: 'B1029', name: 'French Fries (Small)', category: 'fries', price: 450, image: 'assets/images/items/french_fries.png' },
-    { code: 'B1030', name: 'Sweet Potato Fries (Large)', category: 'fries', price: 600, image: 'assets/images/items/sweet_potato_fries.png' },
-
-    { code: 'B1031', name: 'Chicken n Cheese Pasta', category: 'pasta', price: 1600, discount: 15, image: 'assets/images/items/chicken_n_cheese_pasta.png' },
-    { code: 'B1032', name: 'Chicken Penne Pasta', category: 'pasta', price: 1700, image: 'assets/images/items/chicken_penne_pasta.png' },
-    { code: 'B1033', name: 'Ground Turkey Pasta Bake', category: 'pasta', price: 2900, discount: 10, image: 'assets/images/items/ground_turkey_pasta_bake.png' },
-    { code: 'B1034', name: 'Creamy Shrimp Pasta', category: 'pasta', price: 2000, image: 'assets/images/items/creamy_shrimp_pasta.png' },
-    { code: 'B1035', name: 'Lemon Butter Pasta', category: 'pasta', price: 1950, image: 'assets/images/items/lemon_butter_pasta.png' },
-    { code: 'B1036', name: 'Tagliatelle Pasta', category: 'pasta', price: 2400, discount: 1, image: 'assets/images/items/tagliatelle_pasta.png' },
-    { code: 'B1037', name: 'Baked Ravioli', category: 'pasta', price: 2000, discount: 1, image: 'assets/images/items/baked_ravioli.png' },
-
-    { code: 'B1038', name: 'Fried Chicken (Small)', category: 'chicken', price: 1200, image: 'assets/images/items/fried_chicken.png' },
-    { code: 'B1039', name: 'Fried Chicken (Regular)', category: 'chicken', price: 2300, discount: 10, image: 'assets/images/items/fried_chicken.png' },
-    { code: 'B1040', name: 'Fried Chicken (Large)', category: 'chicken', price: 3100, discount: 5, image: 'assets/images/items/fried_chicken.png' },
-    { code: 'B1041', name: 'Hot Wings (Large)', category: 'chicken', price: 2400, image: 'assets/images/items/hot_wings.png' },
-    { code: 'B1042', name: 'Devilled Chicken (Large)', category: 'chicken', price: 900, image: 'assets/images/items/devilled_chicken.png' },
-    { code: 'B1043', name: 'BBQ Chicken (Regular)', category: 'chicken', price: 2100, image: 'assets/images/items/bbq_chicken.png' },
-
-    { code: 'B1044', name: 'Pepsi (330ml)', category: 'beverages', price: 990, discount: 5, image: 'assets/images/items/pepsi.png' },
-    { code: 'B1045', name: 'Coca-Cola (330ml)', category: 'beverages', price: 1230, image: 'assets/images/items/coca_cola.png' },
-    { code: 'B1046', name: 'Sprite (330ml)', category: 'beverages', price: 1500, discount: 3, image: 'assets/images/items/sprite.png' },
-    { code: 'B1047', name: 'Mirinda (330ml)', category: 'beverages', price: 850, discount: 7, image: 'assets/images/items/mirinda.png' }
-];
-
-let customerName = '';
-
-function setCurrentCustomerDetails() {
-    const currentCustomer = JSON.parse(localStorage.getItem('currentCustomer'));
-    
-    if (currentCustomer) {
-        customerName = currentCustomer.firstName + ' ' + currentCustomer.lastName;
-    } else {
-        console.log('No customer is currently logged in.');
-    }
-}
-
-document.getElementById('logoutButton').addEventListener('click', function(e) {
-    e.preventDefault();
-    localStorage.removeItem('currentCustomer');
-    window.location.href = 'login.html';
+    renderFilters();
+    displayMenu();
+    renderCart();
 });
