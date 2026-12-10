@@ -4,67 +4,238 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Customer Profile</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/customer.css">
+    <title>My account | MOS Burgers</title>
+    <link rel="icon" href="assets/images/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 
 <body class="customer-page">
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container-fluid">
+    <nav class="navbar navbar-expand-lg site-nav">
+        <div class="container">
             <a class="navbar-brand" href="index.html">
-                <img src="assets/images/logo.png" alt="MOS Burgers Logo" width="40" height="40"
-                    class="d-inline-block align-text-middle">
+                <img src="assets/images/logo.png" alt="MOS Burgers logo">
                 MOS Burgers
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
-                aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                <i class="bi bi-list fs-4"></i>
             </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
-                    <li class="nav-item"><a class="nav-link" href="orders.html">Orders</a></li>
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav mx-auto">
+                    <li class="nav-item"><a class="nav-link" href="index.html">Home</a></li>
                     <li class="nav-item"><a class="nav-link" href="menu.html">Menu</a></li>
-                    <a id="logoutButton" class="nav-link" href="login.html">Logout</a>
+                    <li class="nav-item">
+                        <a class="nav-link" href="orders.html">Cart <span class="nav-badge" data-cart-count></span></a>
+                    </li>
+                    <li class="nav-item d-none" data-auth="in"><a class="nav-link" href="customers.html">Profile</a></li>
                 </ul>
+                <div class="nav-actions d-flex align-items-center gap-2">
+                    <a href="customers.html" class="user-chip d-none" data-auth="in">
+                        <span class="avatar" data-user-initials></span>
+                        <span data-user-name></span>
+                    </a>
+                    <button type="button" class="btn btn-soft btn-sm d-none" data-auth="in" data-logout>
+                        <i class="bi bi-box-arrow-right"></i> Logout
+                    </button>
+                    <a href="login.html" class="btn btn-brand btn-sm d-none" data-auth="out">Log in</a>
+                </div>
             </div>
         </div>
     </nav>
 
-    <main class="container my-5">
-        <div id="customer-section">
-            <h3>Customer Details</h3>
-            <p><strong>First Name:</strong> <span id="firstName"></span></p>
-            <p><strong>Last Name:</strong> <span id="lastName"></span></p>
-            <p><strong>Email:</strong> <span id="email"></span></p>
-            <p><strong>City:</strong> <span id="city"></span></p>
-            <p><strong>Street:</strong> <span id="street"></span></p>
-            <p><strong>Postal Code:</strong> <span id="postalCode"></span></p>
-            <button id="editDetailsBtn">Edit Details</button>
-        
-            <h3>Card Details</h3>
-            <div id="card-details-section"></div>
-            <button id="addCardDetailsBtn">Add Card</button>
-        
-            <h3>Bought Items</h3>
-            <div id="bought-items"></div>
-        
-            <h3>Submit Review</h3>
-            <form id="reviewForm">
-                <select id="itemSelect"></select>
-                <textarea id="reviewText" placeholder="Write your review" required></textarea>
-                <button type="submit">Submit Review</button>
-            </form>
+    <main class="container">
+        <header class="page-header">
+            <h1>My account</h1>
+            <p>Manage your details, saved cards and past orders.</p>
+        </header>
+
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <aside class="surface surface-pad profile-card sticky-summary">
+                    <div class="avatar avatar-xl mx-auto" data-user-initials></div>
+                    <h2 id="profile-name"></h2>
+                    <p class="text-muted-2 mb-2" id="profile-email"></p>
+                    <span class="pill"><i class="bi bi-person-badge"></i> Member <span id="profile-id"></span></span>
+                    <div class="profile-stats">
+                        <div><strong id="stat-orders">0</strong><span>Orders</span></div>
+                        <div><strong id="stat-spent">0</strong><span>LKR spent</span></div>
+                    </div>
+                    <a href="menu.html" class="btn btn-brand w-100 mt-4"><i class="bi bi-bag-plus me-1"></i> Order something</a>
+                    <button type="button" class="btn btn-soft w-100 mt-2" data-logout id="logoutButton"><i class="bi bi-box-arrow-right me-1"></i> Log out</button>
+                </aside>
+            </div>
+
+            <div class="col-lg-8 d-flex flex-column gap-4" id="customer-section">
+                <section class="surface surface-pad">
+                    <div class="section-title">
+                        <h3><span class="icon-pill"><i class="bi bi-person"></i></span> Personal details</h3>
+                        <button type="button" class="btn btn-soft btn-sm" id="editDetailsBtn"><i class="bi bi-pencil me-1"></i> Edit</button>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail"><small>First name</small><span id="firstName"></span></div>
+                        <div class="detail"><small>Last name</small><span id="lastName"></span></div>
+                        <div class="detail"><small>Email</small><span id="email"></span></div>
+                        <div class="detail"><small>Date of birth</small><span id="dob"></span></div>
+                        <div class="detail"><small>City</small><span id="city"></span></div>
+                        <div class="detail"><small>Street</small><span id="street"></span></div>
+                        <div class="detail"><small>Postal code</small><span id="postalCode"></span></div>
+                    </div>
+                </section>
+
+                <section class="surface surface-pad">
+                    <div class="section-title">
+                        <h3><span class="icon-pill"><i class="bi bi-credit-card"></i></span> Saved cards</h3>
+                        <button type="button" class="btn btn-soft btn-sm" id="addCardDetailsBtn"><i class="bi bi-plus-lg me-1"></i> Add card</button>
+                    </div>
+                    <div class="row g-3" id="card-details-section"></div>
+                </section>
+
+                <section class="surface surface-pad">
+                    <div class="section-title">
+                        <h3><span class="icon-pill"><i class="bi bi-receipt"></i></span> Order history</h3>
+                    </div>
+                    <div id="bought-items"></div>
+                </section>
+
+                <section class="surface surface-pad">
+                    <div class="section-title">
+                        <h3><span class="icon-pill"><i class="bi bi-chat-heart"></i></span> Write a review</h3>
+                    </div>
+                    <form id="reviewForm" novalidate>
+                        <div class="mb-3">
+                            <label for="itemSelect" class="form-label">Item</label>
+                            <select id="itemSelect" class="form-select" required></select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="reviewText" class="form-label">Your review</label>
+                            <textarea id="reviewText" class="form-control" rows="4" placeholder="What did you think?" required></textarea>
+                            <div class="invalid-feedback">Please write a few words.</div>
+                        </div>
+                        <button type="submit" class="btn btn-brand" id="review-submit">Submit review</button>
+                    </form>
+                </section>
+            </div>
         </div>
     </main>
 
-    <footer class="bg-dark text-white text-center py-4">
-        <p>&copy; 2024 MOS Burgers. All Rights Reserved.</p>
+    <!-- Edit details -->
+    <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" id="editForm" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editModalLabel">Edit details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label for="edit-firstName" class="form-label">First name</label>
+                            <input type="text" class="form-control" id="edit-firstName" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="edit-lastName" class="form-label">Last name</label>
+                            <input type="text" class="form-control" id="edit-lastName" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="edit-city" class="form-label">City</label>
+                            <input type="text" class="form-control" id="edit-city">
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="edit-postalCode" class="form-label">Postal code</label>
+                            <input type="text" class="form-control" id="edit-postalCode">
+                        </div>
+                        <div class="col-12">
+                            <label for="edit-street" class="form-label">Street</label>
+                            <input type="text" class="form-control" id="edit-street">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add card -->
+    <div class="modal fade" id="cardModal" tabindex="-1" aria-labelledby="cardModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" id="cardForm" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cardModalLabel">Add a card</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="new-cardName" class="form-label">Name on card</label>
+                            <input type="text" class="form-control" id="new-cardName" required>
+                            <div class="invalid-feedback">Enter the name on the card.</div>
+                        </div>
+                        <div class="col-12">
+                            <label for="new-cardNumber" class="form-label">Card number</label>
+                            <input type="text" class="form-control" id="new-cardNumber" inputmode="numeric" placeholder="1234 5678 9012 3456" maxlength="23" required>
+                            <div class="invalid-feedback">Enter a valid card number.</div>
+                        </div>
+                        <div class="col-6">
+                            <label for="new-expiryDate" class="form-label">Expiry date</label>
+                            <input type="text" class="form-control" id="new-expiryDate" inputmode="numeric" placeholder="MM/YY" maxlength="5" required>
+                            <div class="invalid-feedback">Use MM/YY, not in the past.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Save card</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="footer-brand">
+                        <img src="assets/images/logo.png" alt="">
+                        MOS Burgers
+                    </div>
+                    <p class="mb-0" style="max-width: 340px;">Fresh, delicious and ready to serve. Burgers, submarines,
+                        pasta and more, made to order.</p>
+                </div>
+                <div class="col-6 col-lg-2 offset-lg-1">
+                    <h6>Explore</h6>
+                    <ul>
+                        <li><a href="index.html">Home</a></li>
+                        <li><a href="menu.html">Menu</a></li>
+                        <li><a href="orders.html">Cart</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <h6>Account</h6>
+                    <ul>
+                        <li><a href="customers.html">My profile</a></li>
+                        <li><a href="login.html">Log in / Sign up</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>&copy; <span data-year>2024</span> MOS Burgers. All rights reserved.</span>
+                <span>Made fresh, every order 🍔</span>
+            </div>
+        </div>
     </footer>
 
-    <script src="js/customer.js"></script>
     <script src="js/bootstrap.bundle.min.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/cards.js"></script>
+    <script src="js/customer.js"></script>
 </body>
 
 </html>
