@@ -1,143 +1,154 @@
+// Payment page: live card preview, validation, and saving the order.
 document.addEventListener('DOMContentLoaded', () => {
-    const cart = JSON.parse(localStorage.getItem('cart')) || [];
-    const subTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-    const totalDiscount = cart.reduce((total, item) => {
-        const discountAmount = (item.price * item.quantity) * (item.discount / 100 || 0);
-        return total + discountAmount;
-    }, 0);
-    const finalTotal = subTotal - totalDiscount;
+    if (!MOS.requireLogin()) return;
 
-    document.getElementById('sub-total').textContent = subTotal.toFixed(2);
-    document.getElementById('discount').textContent = totalDiscount.toFixed(2);
-    document.getElementById('total-price').textContent = finalTotal.toFixed(2);
+    const customer = MOS.currentCustomer();
+    const cart = MOS.getCart();
 
-    const paymentForm = document.getElementById('payment-form');
-    
-    paymentForm.addEventListener('submit', (e) => {
-        e.preventDefault();
+    if (cart.length === 0) {
+        MOS.flash('Your cart is empty. Add something first.', 'info');
+        window.location.replace('menu.html');
+        return;
+    }
 
-        const customerId = Date.now(); // Generate a unique ID for the customer
-        const customerDetails = {
-            id: customerId,
-            firstName: document.getElementById('firstName').value,
-            lastName: document.getElementById('lastName').value,
-            email: document.getElementById('email').value,
-            city: document.getElementById('city').value,
-            street: document.getElementById('street').value,
-            postalCode: document.getElementById('postalCode').value,
-            password: document.getElementById('password').value
-        };
+    const totals = MOS.cartTotals(cart);
 
-        console.log("Customer Details: ", customerDetails);
+    // ---------- Summary ----------
 
-        let customers = JSON.parse(localStorage.getItem('customers')) || [];
-        customers.push(customerDetails);
-        localStorage.setItem('customers', JSON.stringify(customers));
+    document.getElementById('sub-total').textContent = MOS.money(totals.subTotal);
+    document.getElementById('discount').textContent = MOS.money(totals.discount);
+    document.getElementById('total-price').textContent = MOS.money(totals.total);
+    document.getElementById('pay-total').textContent = MOS.money(totals.total);
 
-        if (document.getElementById('saveCardDetails').checked) {
-            const cardDetails = {
-                customerId: customerId,
-                cardName: document.getElementById('cardName').value,
-                cardNumber: document.getElementById('cardNumber').value,
-                expiryDate: document.getElementById('expiryDate').value,
-                cvc: document.getElementById('cvc').value
-            };
+    document.getElementById('summary-items').innerHTML = cart.map((item) => `
+        <div class="line-item py-2">
+            <div class="line-thumb" style="width:48px;height:48px;border-radius:12px;"><img src="${item.image}" alt=""></div>
+            <div class="line-info">
+                <div class="line-name small mb-0">${MOS.escapeHtml(item.name)}</div>
+                <div class="line-meta">Qty ${item.quantity}</div>
+            </div>
+            <span class="line-total small">LKR ${MOS.money(MOS.finalPrice(item) * item.quantity)}</span>
+        </div>`).join('');
 
-            console.log("Card Details: ", cardDetails);
+    // ---------- Inputs and live preview ----------
 
-            let cards = JSON.parse(localStorage.getItem('cards')) || [];
-            cards.push(cardDetails);
-            localStorage.setItem('cards', JSON.stringify(cards));
-        }
-
-        if (cart.length > 0) {
-            const customerCarts = JSON.parse(localStorage.getItem('customerCarts')) || [];
-            customerCarts.push({
-                customerId: customerId,
-                cartItems: cart
-            });
-            localStorage.setItem('customerCarts', JSON.stringify(customerCarts));
-
-            localStorage.removeItem('cart');
-        }
-
-        alert('Payment Successful!');
-        
-        window.location.href = "menu.html";
-    });
-
-    const cardNumberInput = document.getElementById('cardNumber');
+    const form = document.getElementById('payment-form');
+    const nameInput = document.getElementById('cardName');
+    const numberInput = document.getElementById('cardNumber');
+    const expiryInput = document.getElementById('expiryDate');
+    const cvcInput = document.getElementById('cvc');
     const cardIcon = document.getElementById('card-icon');
+    const previewBrand = document.getElementById('preview-brand');
+    const numberFeedback = document.getElementById('cardNumber-feedback');
+    const expiryFeedback = document.getElementById('expiry-feedback');
 
-    const detectCardType = (number) => {
-        const cardNumber = number.replace(/\D/g, '');
+    const placeholderNumber = '•••• •••• •••• ••••';
 
-        if (/^4/.test(cardNumber)) {
-            return 'visa';
-        }
+    nameInput.value = `${customer.firstName || ''} ${customer.lastName || ''}`.trim();
 
-        if (/^5[1-5]/.test(cardNumber)) {
-            return 'master';
-        }
+    const syncPreview = () => {
+        document.getElementById('preview-name').textContent = nameInput.value.trim() || 'Your name';
+        document.getElementById('preview-number').textContent = numberInput.value || placeholderNumber;
+        document.getElementById('preview-expiry').textContent = expiryInput.value || 'MM/YY';
 
-        if (/^3[47]/.test(cardNumber)) {
-            return 'american-express';
-        }
-
-        return 'default';
+        const type = Cards.detectType(numberInput.value);
+        cardIcon.src = Cards.icon(type);
+        previewBrand.src = Cards.icon(type);
+        previewBrand.classList.toggle('d-none', type === 'default');
     };
 
-    cardNumberInput.addEventListener('input', (e) => {
-        const cardType = detectCardType(e.target.value);
+    nameInput.addEventListener('input', syncPreview);
 
-        switch (cardType) {
-            case 'visa':
-                cardIcon.src = 'assets/images/cards/visa.png';
-                break;
-            case 'master':
-                cardIcon.src = 'assets/images/cards/master.png';
-                break;
-            case 'american-express':
-                cardIcon.src = 'assets/images/cards/american-express.png';
-                break;
-            default:
-                cardIcon.src = 'assets/images/cards/default.png';
-        }
+    numberInput.addEventListener('input', () => {
+        numberInput.value = Cards.format(numberInput.value);
+        setValid(numberInput, numberFeedback, true);
+        syncPreview();
     });
 
-    const expiryDateInput = document.getElementById('expiryDate');
-    expiryDateInput.addEventListener('input', (e) => {
-        let value = e.target.value.replace(/\D/g, '');
-        if (value.length >= 2) {
-            const month = value.substring(0, 2);
-            const year = value.substring(2, 4);
-
-            if (parseInt(month, 10) > 12 || parseInt(month, 10) === 0) {
-                alert('Please enter a valid month between 01 and 12.');
-                e.target.value = '';
-                return;
-            }
-
-            if (value.length > 2) {
-                e.target.value = `${month}/${year}`;
-            } else {
-                e.target.value = month;
-            }
-        }
+    expiryInput.addEventListener('input', () => {
+        expiryInput.value = Cards.formatExpiry(expiryInput.value);
+        setValid(expiryInput, expiryFeedback, true);
+        syncPreview();
     });
 
-    expiryDateInput.addEventListener('blur', (e) => {
-        const [month, year] = e.target.value.split('/');
+    expiryInput.addEventListener('blur', () => {
+        if (!expiryInput.value) return;
+        const error = Cards.expiryError(expiryInput.value);
+        expiryFeedback.textContent = error;
+        setValid(expiryInput, expiryFeedback, !error);
+    });
 
-        if (parseInt(month, 10) < 1 || parseInt(month, 10) > 12) {
-            alert('Please enter a valid month between 01 and 12.');
-            e.target.value = '';
+    cvcInput.addEventListener('input', () => {
+        cvcInput.value = Cards.digits(cvcInput.value).slice(0, 4);
+        setValid(cvcInput, null, true);
+    });
+
+    nameInput.addEventListener('input', () => setValid(nameInput, null, true));
+
+    function setValid(input, feedback, valid) {
+        input.classList.toggle('is-invalid', !valid);
+        if (feedback) feedback.classList.toggle('d-block', !valid);
+    }
+
+    syncPreview();
+
+    // ---------- Submit ----------
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        const expiryError = Cards.expiryError(expiryInput.value);
+        expiryFeedback.textContent = expiryError || 'Enter a valid expiry date.';
+
+        const checks = [
+            [nameInput, null, nameInput.value.trim().length > 0],
+            [numberInput, numberFeedback, Cards.isValidNumber(numberInput.value)],
+            [expiryInput, expiryFeedback, !expiryError],
+            [cvcInput, null, /^\d{3,4}$/.test(cvcInput.value)]
+        ];
+
+        checks.forEach(([input, feedback, ok]) => setValid(input, feedback, ok));
+        const firstInvalid = checks.find(([, , ok]) => !ok);
+        if (firstInvalid) {
+            firstInvalid[0].focus();
+            return;
         }
 
-        const currentYear = new Date().getFullYear() % 100;
-        if (year && parseInt(year, 10) < currentYear) {
-            alert('The expiry year cannot be in the past.');
-            e.target.value = '';
+        if (document.getElementById('saveCardDetails').checked) {
+            const cards = MOS.read('cards', []);
+            const last4 = Cards.digits(numberInput.value).slice(-4);
+            const alreadySaved = cards.some((c) => c.customerId === customer.id && Cards.last4(c) === last4);
+            if (!alreadySaved) {
+                // Only what's needed to show the card later: never the full number or the CVC.
+                cards.push({
+                    id: Date.now(),
+                    customerId: customer.id,
+                    cardName: nameInput.value.trim(),
+                    last4,
+                    type: Cards.detectType(numberInput.value),
+                    expiryDate: expiryInput.value
+                });
+                MOS.write('cards', cards);
+            }
         }
+
+        const orders = MOS.read('orders', []);
+        const order = {
+            id: 'ORD-' + Date.now().toString().slice(-6),
+            customerId: customer.id,
+            date: new Date().toISOString(),
+            items: cart.map(({ code, name, price, discount, quantity, image }) => ({ code, name, price, discount, quantity, image })),
+            subTotal: totals.subTotal,
+            discount: totals.discount,
+            total: totals.total
+        };
+        orders.push(order);
+        MOS.write('orders', orders);
+        MOS.saveCart([]);
+
+        document.getElementById('success-order-id').textContent = order.id;
+        document.getElementById('success-total').textContent = MOS.money(order.total);
+        document.getElementById('pay-button').disabled = true;
+        new bootstrap.Modal(document.getElementById('successModal')).show();
     });
 });
